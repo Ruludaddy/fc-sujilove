@@ -12,7 +12,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-    <script src="common.js?v=5"></script>
+    <script src="common.js?v=6"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -85,7 +85,7 @@
         .tab-btn.active { background: white; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
         #tab-attend.active { color: #2563eb; }
         #tab-point.active { color: #059669; }
-        .year-select { appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; color: #334155; border-color: #94a3b8; }
+        .y-btn.active { background: #1e293b; color: white; border-color: #1e293b; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
     </style>
 </head>
@@ -160,12 +160,12 @@
                 <button onclick="selectTab('point')" id="tab-point" class="tab-btn h-9">포인트 관리</button>
             </div>
             <div class="space-y-2">
-                <div class="grid grid-cols-5 gap-1.5" id="q-wrap">
-                    <select onchange="selectY(Number(this.value))" id="year-select" aria-label="연도" class="filter-btn year-select h-9"></select>
-                    <button onclick="selectQ(1)" id="q1" class="filter-btn q-btn h-9">1분기</button>
-                    <button onclick="selectQ(2)" id="q2" class="filter-btn q-btn h-9">2분기</button>
-                    <button onclick="selectQ(3)" id="q3" class="filter-btn q-btn h-9">3분기</button>
-                    <button onclick="selectQ(4)" id="q4" class="filter-btn q-btn h-9">4분기</button>
+                <div id="y-wrap" class="flex gap-1.5"></div>
+                <div class="grid grid-cols-4 gap-1.5" id="q-wrap">
+                    <button onclick="selectQ(1)" id="q1" class="filter-btn q-btn h-8">1분기</button>
+                    <button onclick="selectQ(2)" id="q2" class="filter-btn q-btn h-8">2분기</button>
+                    <button onclick="selectQ(3)" id="q3" class="filter-btn q-btn h-8">3분기</button>
+                    <button onclick="selectQ(4)" id="q4" class="filter-btn q-btn h-8">4분기</button>
                 </div>
                 <div id="m-wrap" class="grid grid-cols-3 gap-1.5"></div>
                 <div id="w-wrap" class="flex gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
@@ -303,20 +303,24 @@
         }
 
         function selectDate(year, month, week) {
-            selY = year;
-            document.getElementById('year-select').innerHTML = yearOptions(year);
+            showYear(year);
             selectQ(toQuarter(month));
             selectM(month);
             selectW(week);
         }
         function selectY(y) {
             if (y > CURRENT_YEAR) return selectDate(y, 1, 1); // 다음 해는 1월부터 열기
-            selY = y; selectM(selM);
+            showYear(y); selectM(selM);
+        }
+        function showYear(y) {
+            selY = y;
+            document.getElementById('y-wrap').innerHTML = selectableYears().map(year => `<button onclick="selectY(${year})" id="y${year}" class="filter-btn y-btn flex-1 h-8">${year}년</button>`).join('');
+            updateBtnUI('y-wrap', `y${y}`);
         }
         function selectQ(q) {
             selQ = q; updateBtnUI('q-wrap', `q${q}`);
             const ms = q === 1 ? [1,2,3] : q === 2 ? [4,5,6] : q === 3 ? [7,8,9] : [10,11,12];
-            document.getElementById('m-wrap').innerHTML = ms.map(m => `<button onclick="selectM(${m})" id="m${m}" class="filter-btn m-btn h-9">${m}월</button>`).join('');
+            document.getElementById('m-wrap').innerHTML = ms.map(m => `<button onclick="selectM(${m})" id="m${m}" class="filter-btn m-btn h-8">${m}월</button>`).join('');
             selectM(ms[0]);
         }
         function selectM(m) {
