@@ -28,10 +28,14 @@ function parseRecordKey(key) {
     return { year: Number(year || FIRST_YEAR), month: Number(month), week: Number(week), memberId };
 }
 
-// 고를 수 있는 연도 (첫 해부터 올해까지. 12월에는 다음 해도 미리 고를 수 있음)
-function selectableYears() {
+// 연도 콤보박스 목록 (첫 해부터 올해까지. 12월에는 다음 해도 미리 고를 수 있음)
+function yearOptions(selected) {
     const lastYear = new Date().getMonth() === 11 ? CURRENT_YEAR + 1 : CURRENT_YEAR;
-    return Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
+    let html = '';
+    for (let y = FIRST_YEAR; y <= lastYear; y++) {
+        html += `<option value="${y}" ${y === selected ? 'selected' : ''}>${y}년</option>`;
+    }
+    return html;
 }
 
 // 출석이나 포인트가 있는 가장 최근 기록의 { year, month }. 기록이 없으면 이번 달

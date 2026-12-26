@@ -10,15 +10,22 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="../common.js?v=6"></script>
+    <script src="../common.js?v=7"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         body { font-family: 'Pretendard', sans-serif; background-color: #f1f5f9; color: #334155; margin: 0; }
-        .kind-btn, .period-btn, .year-btn { background: white; color: #64748b; border: 1px solid #e2e8f0; border-radius: 12px; font-weight: 800; }
+        .kind-btn, .period-btn { background: white; color: #64748b; border: 1px solid #e2e8f0; border-radius: 12px; font-weight: 800; }
         .kind-btn.active[data-kind="attend"] { background: #2563eb; border-color: #2563eb; color: white; }
         .kind-btn.active[data-kind="point"] { background: #059669; border-color: #059669; color: white; }
-        .period-btn.active, .year-btn.active { background: #1e293b; border-color: #1e293b; color: white; }
+        .period-btn.active { background: #1e293b; border-color: #1e293b; color: white; }
+        /* 연도 콤보박스: 눌러서 고르는 칸인 게 보이도록 화살표를 직접 그림 */
+        .year-select {
+            appearance: none; -webkit-appearance: none; cursor: pointer;
+            background: #1e293b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px;
+            color: white; border-radius: 12px; padding: 0 26px 0 12px; font-weight: 800;
+        }
+        .year-select option { background: white; color: #1e293b; }
     </style>
 </head>
 <body class="pb-10">
@@ -32,12 +39,12 @@
                     <button onclick="history.length > 1 ? history.back() : location.href = 'member.html'" class="text-xs bg-slate-200 text-slate-600 px-3 py-1.5 rounded-full font-black">닫기</button>
                 </div>
             </div>
-            <div id="year-wrap" class="flex gap-2"></div>
             <div class="grid grid-cols-2 gap-2">
                 <button onclick="selectKind('attend')" data-kind="attend" class="kind-btn h-11 text-sm">출석 순위</button>
                 <button onclick="selectKind('point')" data-kind="point" class="kind-btn h-11 text-sm">포인트 순위</button>
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-2">
+                <select onchange="selectYear(Number(this.value))" id="year-select" aria-label="연도 선택" class="year-select h-9 text-[13px]"></select>
                 <button onclick="selectPeriod('h1')" data-period="h1" class="period-btn h-9 text-xs">상반기</button>
                 <button onclick="selectPeriod('h2')" data-period="h2" class="period-btn h-9 text-xs">하반기</button>
                 <button onclick="selectPeriod('all')" data-period="all" class="period-btn h-9 text-xs">누적</button>
@@ -90,7 +97,7 @@
             document.querySelectorAll('.period-btn').forEach(b => b.classList.toggle('active', b.dataset.period === period));
             const { label, unit, color } = KINDS[kind];
             if (!members) return;
-            document.getElementById('year-wrap').innerHTML = selectableYears().map(y => `<button onclick="selectYear(${y})" class="year-btn flex-1 h-8 text-xs ${y === year ? 'active' : ''}">${y}년</button>`).join('');
+            document.getElementById('year-select').innerHTML = yearOptions(year);
             document.getElementById('summary').innerText = `${year}년 ${PERIODS[period].label} · ${label}`;
 
             const totals = tallyRecords(points, year, PERIODS[period].inRange);
