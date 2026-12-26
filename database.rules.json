@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "fc_suji_v9": {
+      ".read": true,
+      ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password'"
+    }
+  }
+}
