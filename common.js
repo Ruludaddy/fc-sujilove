@@ -28,10 +28,11 @@ function parseRecordKey(key) {
     return { year: Number(year || FIRST_YEAR), month: Number(month), week: Number(week), memberId };
 }
 
-// 연도 선택 목록 (첫 해부터 올해까지)
+// 연도 선택 목록 (첫 해부터 올해까지. 12월에는 다음 해도 미리 고를 수 있음)
 function yearOptions(selected) {
+    const lastYear = new Date().getMonth() === 11 ? CURRENT_YEAR + 1 : CURRENT_YEAR;
     let html = '';
-    for (let y = CURRENT_YEAR; y >= FIRST_YEAR; y--) {
+    for (let y = lastYear; y >= FIRST_YEAR; y--) {
         html += `<option value="${y}" ${y === selected ? 'selected' : ''}>${y}년</option>`;
     }
     return html;

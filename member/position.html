@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="../common.js?v=4"></script>
+    <script src="../common.js?v=5"></script>
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         
@@ -147,14 +147,17 @@
                     const info = document.getElementById('day-info');
                     info.innerText = `${month}월 ${getSundays(year, month)[week - 1]}일 출석 ${players.length}명`;
                     info.classList.remove('hidden');
-                    document.getElementById('back-btn').classList.remove('hidden');
                 }
 
                 bench.innerHTML = players.length ? players.map((m, i) => `
                     <div class="player-chip" style="order: ${i}" onpointerdown="startDragging(event)">
                         ${m.name}
                     </div>
-                `).join('') : '<p class="text-slate-400 text-sm font-bold">출석 체크된 선수가 없습니다.</p>';
+                `).join('') : `
+                    <div class="text-center">
+                        <p class="text-slate-400 text-sm font-bold mb-3">이 날짜에 출석 체크된 선수가 없습니다.</p>
+                        <button onclick="location.replace('position.html')" class="bg-emerald-600 text-white px-5 h-11 rounded-xl font-black text-sm">전체 선수로 열기</button>
+                    </div>`;
             });
         }
 
@@ -244,6 +247,8 @@
         }
 
         document.addEventListener('dragstart', (e) => e.preventDefault());
+        // 앱의 다른 화면에서 넘어왔으면 돌아가기 버튼을 보여줌
+        if (document.referrer.startsWith(location.origin)) document.getElementById('back-btn').classList.remove('hidden');
         showFieldCount();
         loadPlayers();
     </script>
