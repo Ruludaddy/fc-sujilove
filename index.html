@@ -12,7 +12,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-    <script src="common.js"></script>
+    <script src="common.js?v=2"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -85,6 +85,7 @@
         .tab-btn.active { background: white; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
         #tab-attend.active { color: #2563eb; }
         #tab-point.active { color: #059669; }
+        .year-select { appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; color: #334155; border-color: #94a3b8; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
     </style>
 </head>
@@ -158,7 +159,8 @@
                 <button onclick="selectTab('point')" id="tab-point" class="tab-btn h-9">포인트 관리</button>
             </div>
             <div class="space-y-2">
-                <div class="grid grid-cols-4 gap-1.5" id="q-wrap">
+                <div class="grid grid-cols-5 gap-1.5" id="q-wrap">
+                    <select onchange="selectY(Number(this.value))" id="year-select" aria-label="연도" class="filter-btn year-select h-9"></select>
                     <button onclick="selectQ(1)" id="q1" class="filter-btn q-btn h-9">1분기</button>
                     <button onclick="selectQ(2)" id="q2" class="filter-btn q-btn h-9">2분기</button>
                     <button onclick="selectQ(3)" id="q3" class="filter-btn q-btn h-9">3분기</button>
@@ -201,10 +203,10 @@
 
         const savedEmail = localStorage.getItem('fc_admin_email');
         if (savedEmail) document.getElementById('email-input').value = savedEmail;
-        let members = []; let pData = {}; let sched = {}; let selQ = 1, selM = 1, selW = 1;
+        let members = []; let pData = {}; let sched = {}; let selY = CURRENT_YEAR, selQ = 1, selM = 1, selW = 1;
         let tab = 'attend'; // 'attend' 출석 체크 | 'point' 포인트 관리
 
-        // 전술판·현황에서 돌아왔을 때 다시 열 날짜 (leaveTo가 주소에 남긴 '분기-월-주차')
+        // 전술판·현황에서 돌아왔을 때 다시 열 날짜 (leaveTo가 주소에 남긴 '연도-월-주차')
         const returnDay = new URLSearchParams(location.search).get('day');
 
         db.ref('fc_suji_v9').on('value', (snap) => {
@@ -258,10 +260,10 @@
             document.getElementById('login-screen').style.display = 'none';
             document.getElementById('main-app').classList.remove('hidden');
             selectTab('attend');
-            const [q, m, w] = (returnDay || '').split('-').map(Number);
-            if (q && m && w) {
+            const [y, m, w] = (returnDay || '').split('-').map(Number);
+            if (y && m && w) {
                 history.replaceState(null, '', location.pathname);
-                selectQ(q); selectM(m); selectW(w);
+                selectDate(y, m, w);
             } else {
                 goToCurrentWeek();
             }
@@ -269,13 +271,13 @@
 
         // 다른 화면으로 이동. 뒤로 돌아오면 보던 날짜가 그대로 열리도록 주소에 날짜를 남김
         function leaveTo(url) {
-            history.replaceState(null, '', `?day=${selQ}-${selM}-${selW}`);
+            history.replaceState(null, '', `?day=${selY}-${selM}-${selW}`);
             location.href = url;
         }
 
         // 선택한 날짜에 출석한 선수만 들어 있는 전술판 열기
         function openTactics() {
-            leaveTo(`member/position.html?day=${selQ}-${selM}-${selW}`);
+            leaveTo(`member/position.html?day=${selY}-${selM}-${selW}`);
         }
 
         function logout() {
@@ -290,17 +292,20 @@
             const sunday = new Date(today);
             sunday.setDate(today.getDate() - today.getDay()); // 일요일이면 오늘, 아니면 직전 일요일
 
+            const year = sunday.getFullYear();
             const month = sunday.getMonth() + 1;
-            const quarter = Math.ceil(month / 3);
-            const sundays = getSundays(sunday.getFullYear(), month);
-            let week = sundays.indexOf(sunday.getDate()) + 1;
-            if (week < 1) week = 1;
+            const week = getSundays(year, month).indexOf(sunday.getDate()) + 1;
+            selectDate(year, month, week);
+        }
 
-            selectQ(quarter);
+        function selectDate(year, month, week) {
+            selY = year;
+            document.getElementById('year-select').innerHTML = yearOptions(year);
+            selectQ(toQuarter(month));
             selectM(month);
             selectW(week);
         }
-
+        function selectY(y) { selY = y; selectM(selM); }
         function selectQ(q) {
             selQ = q; updateBtnUI('q-wrap', `q${q}`);
             const ms = q === 1 ? [1,2,3] : q === 2 ? [4,5,6] : q === 3 ? [7,8,9] : [10,11,12];
@@ -309,7 +314,7 @@
         }
         function selectM(m) {
             selM = m; updateBtnUI('m-wrap', `m${m}`);
-            const sundays = getSundays(SEASON_YEAR, m);
+            const sundays = getSundays(selY, m);
             document.getElementById('w-wrap').innerHTML = sundays.map((d, i) => {
                 const w = i + 1;
                 return `<button onclick="selectW(${w})" id="w${w}" class="filter-btn w-btn min-w-[60px] h-8 text-[11px]">${d}일</button>`;
@@ -320,27 +325,28 @@
         function selectTab(t) { tab = t; updateBtnUI('tab-wrap', `tab-${t}`); render(); }
         function updateBtnUI(pid, aid) { document.querySelectorAll(`#${pid} button`).forEach(b => b.classList.toggle('active', b.id === aid)); }
 
-        function recordKey(mid) { return `${selQ}-${selM}-${selW}-${mid}`; }
+        // 선택한 날짜의 선수 기록 키
+        function selKey(mid) { return recordKey(selY, selM, selW, mid); }
 
         function render() {
             const container = document.getElementById('list-container');
             if (!container) return;
 
-            const day = getSundays(SEASON_YEAR, selM)[selW - 1];
-            const attendCount = members.filter(m => isAttended(pData[recordKey(m.id)])).length;
+            const day = getSundays(selY, selM)[selW - 1];
+            const attendCount = members.filter(m => isAttended(pData[selKey(m.id)])).length;
             document.getElementById('day-label').innerText = `${selM}월 ${day}일`;
             document.getElementById('day-count').innerText = `출석 ${attendCount}명`;
 
             // 선택한 분기의 처음부터 선택한 날짜까지 누적
-            const totals = tallyRecords(pData, (month, week) =>
-                Math.ceil(month / 3) === selQ && (month < selM || (month === selM && week <= selW)));
+            const totals = tallyRecords(pData, selY, (month, week) =>
+                toQuarter(month) === selQ && (month < selM || (month === selM && week <= selW)));
             const sorted = [...members].sort((a, b) => getTotal(totals, b.id)[tab] - getTotal(totals, a.id)[tab]);
 
             container.innerHTML = sorted.map(m => {
                 const total = getTotal(totals, m.id);
                 const score = getMedalScore(total);
                 const medal = score >= 21 ? '🥇' : score >= 11 ? '🥈' : '🥉';
-                const record = pData[recordKey(m.id)];
+                const record = pData[selKey(m.id)];
                 return `
                 <div class="bg-white p-4 rounded-2xl flex items-center justify-between shadow-sm border border-slate-100">
                     <div class="flex items-center gap-3">
@@ -377,14 +383,14 @@
 
         // 선수 한 명의 그날 기록만 저장 (다른 사람이 동시에 입력한 기록을 덮어쓰지 않도록)
         function saveRecord(mid, change) {
-            const k = recordKey(mid);
+            const k = selKey(mid);
             save(`fc_suji_v9/points/${k}`, { a: 0, t: 0, ...pData[k], ...change });
         }
         function toggleAttend(mid) {
-            saveRecord(mid, { a: isAttended(pData[recordKey(mid)]) ? 0 : ATTEND_SCORE });
+            saveRecord(mid, { a: isAttended(pData[selKey(mid)]) ? 0 : ATTEND_SCORE });
         }
         function changePoint(mid, v) {
-            const record = pData[recordKey(mid)];
+            const record = pData[selKey(mid)];
             const next = ((record && record.t) || 0) + v;
             if (next >= 0) saveRecord(mid, { t: next });
         }

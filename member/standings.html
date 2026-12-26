@@ -10,7 +10,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="../common.js"></script>
+    <script src="../common.js?v=2"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -18,6 +18,7 @@
         .kind-btn, .period-btn { background: white; color: #64748b; border: 1px solid #e2e8f0; border-radius: 12px; font-weight: 800; }
         .kind-btn.active[data-kind="attend"] { background: #2563eb; border-color: #2563eb; color: white; }
         .kind-btn.active[data-kind="point"] { background: #059669; border-color: #059669; color: white; }
+        .year-select { background: #f1f5f9; color: #334155; border-radius: 10px; font-weight: 900; }
         .period-btn.active { background: #1e293b; border-color: #1e293b; color: white; }
     </style>
 </head>
@@ -26,7 +27,10 @@
     <header class="sticky top-0 z-50 bg-white/90 backdrop-blur-xl border-b">
         <div class="max-w-md mx-auto p-4 space-y-3">
             <div class="flex items-center justify-between">
-                <h1 class="text-lg font-black text-slate-800">출석·포인트 현황</h1>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-lg font-black text-slate-800">출석·포인트 현황</h1>
+                    <select onchange="selectYear(Number(this.value))" id="year-select" aria-label="연도" class="year-select h-8 px-2 text-sm"></select>
+                </div>
                 <button onclick="history.length > 1 ? history.back() : location.href = 'member.html'" class="text-xs bg-slate-200 text-slate-600 px-3 py-1.5 rounded-full font-black">닫기</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -42,7 +46,7 @@
     </header>
 
     <main class="max-w-md mx-auto p-4">
-        <p id="summary" class="text-xs font-bold text-slate-500 mb-3 px-1"></p>
+        <p id="summary" class="text-xs font-bold text-slate-500 mb-3 px-1">불러오는 중...</p>
         <div id="standings" class="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-100"></div>
     </main>
 
@@ -53,7 +57,7 @@
         const PERIODS = {
             h1: { label: '상반기 (1~6월)', inRange: (month) => month <= 6 },
             h2: { label: '하반기 (7~12월)', inRange: (month) => month >= 7 },
-            all: { label: '누적 (전체)', inRange: () => true }
+            all: { label: '누적 (1~12월)', inRange: () => true }
         };
         const KINDS = {
             attend: { label: '출석 횟수', unit: '회', color: 'text-blue-600' },
@@ -62,26 +66,34 @@
 
         let members = null; let points = {};
         let kind = 'attend';
-        let period = new Date().getMonth() < 6 ? 'h1' : 'h2';
+        let year = null; let period = null;
 
         db.ref('fc_suji_v9').on('value', (snap) => {
             const data = snap.val() || {};
             members = data.members || [];
             points = data.points || {};
+            if (!year) {
+                // 처음에는 가장 최근 기록이 있는 연도와 반기를 보여줌 (새해 첫 경기 전에는 작년 결과)
+                const latest = latestRecordMonth(points);
+                year = latest.year;
+                period = latest.month <= 6 ? 'h1' : 'h2';
+                document.getElementById('year-select').innerHTML = yearOptions(year);
+            }
             render();
         });
 
         function selectKind(k) { kind = k; render(); }
+        function selectYear(y) { year = y; render(); }
         function selectPeriod(p) { period = p; render(); }
 
         function render() {
             document.querySelectorAll('.kind-btn').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
             document.querySelectorAll('.period-btn').forEach(b => b.classList.toggle('active', b.dataset.period === period));
             const { label, unit, color } = KINDS[kind];
-            document.getElementById('summary').innerText = members ? `${PERIODS[period].label} · ${label}` : '불러오는 중...';
             if (!members) return;
+            document.getElementById('summary').innerText = `${year}년 ${PERIODS[period].label} · ${label}`;
 
-            const totals = tallyRecords(points, PERIODS[period].inRange);
+            const totals = tallyRecords(points, year, PERIODS[period].inRange);
             const rows = members.map(m => ({ name: m.name, value: getTotal(totals, m.id)[kind] }))
                                 .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ko'));
 

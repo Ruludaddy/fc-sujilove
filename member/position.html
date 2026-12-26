@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="../common.js"></script>
+    <script src="../common.js?v=2"></script>
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         
@@ -116,7 +116,7 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
-        // 관리자 화면에서 날짜를 골라 들어온 경우 '분기-월-주차' (예: 4-12-3), 바로가기로 들어오면 없음
+        // 관리자 화면에서 날짜를 골라 들어온 경우 '연도-월-주차' (예: 2026-12-3), 바로가기로 들어오면 없음
         const day = new URLSearchParams(location.search).get('day');
 
         function loadPlayers() {
@@ -128,10 +128,10 @@
 
                 if (day) {
                     // 그날 출석 체크된 선수만 엔트리에 넣음
-                    players = players.filter(m => isAttended(points[`${day}-${m.id}`]));
-                    const [, month, week] = day.split('-').map(Number);
+                    const [year, month, week] = day.split('-').map(Number);
+                    players = players.filter(m => isAttended(points[recordKey(year, month, week, m.id)]));
                     const info = document.getElementById('day-info');
-                    info.innerText = `${month}월 ${getSundays(SEASON_YEAR, month)[week - 1]}일 출석 ${players.length}명`;
+                    info.innerText = `${month}월 ${getSundays(year, month)[week - 1]}일 출석 ${players.length}명`;
                     info.classList.remove('hidden');
                     document.getElementById('back-btn').classList.remove('hidden');
                 }

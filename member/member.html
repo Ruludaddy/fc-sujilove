@@ -29,7 +29,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="../common.js"></script>
+    <script src="../common.js?v=2"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -220,12 +220,8 @@
                     } else {
                         localStorage.removeItem('fc_remembered_name');
                     }
-                    let latestQ = 1;
-                    Object.keys(pData).forEach(k => {
-                        const q = parseInt(k.split('-')[0]);
-                        if (q > latestQ && (pData[k].a > 0 || pData[k].t > 0)) latestQ = q;
-                    });
-                    renderMemberPage(user, members, pData, latestQ);
+                    const { year, month } = latestRecordMonth(pData);
+                    renderMemberPage(user, members, pData, year, toQuarter(month));
                 } else {
                     const err = document.getElementById('login-error');
                     err.style.opacity = '1';
@@ -234,11 +230,11 @@
             });
         }
 
-        function renderMemberPage(currentUser, members, points, currentQ) {
+        function renderMemberPage(currentUser, members, points, currentY, currentQ) {
             document.getElementById('login-overlay').style.display = 'none';
             document.getElementById('member-app').style.display = 'block';
             
-            const totals = tallyRecords(points, (month) => Math.ceil(month / 3) === currentQ);
+            const totals = tallyRecords(points, currentY, (month) => toQuarter(month) === currentQ);
             const myTotal = getTotal(totals, currentUser.id);
             const myScore = getMedalScore(myTotal);
             document.getElementById('my-name-display').innerText = currentUser.name;
@@ -248,7 +244,7 @@
             document.getElementById('my-medal-container').innerHTML = 
                 `<img src="../${myMedal.file}" class="w-20 mx-auto ${myMedal.filter}" style="animation: float 3s infinite" onerror="this.style.display='none'">`;
             
-            document.getElementById('season-label').innerText = `${currentQ}분기 POINT SCORE`;
+            document.getElementById('season-label').innerText = `${currentY}년 ${currentQ}분기 POINT SCORE`;
             document.getElementById('my-breakdown').innerText = `출석 ${myTotal.attend}회 · 포인트 ${myTotal.point}P`;
             
             const sorted = members.map(m => ({ ...m, total: getTotal(totals, m.id), qScore: getMedalScore(getTotal(totals, m.id)) }))
