@@ -124,7 +124,7 @@
             </div>
 
             <div class="space-y-2.5 pt-4 border-t border-slate-100">
-                <input type="email" id="email-input" autocomplete="username" placeholder="관리자 이메일"
+                <input type="text" id="id-input" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="아이디"
                     class="w-full h-11 bg-slate-100 rounded-xl text-center text-base font-bold border-2 border-transparent focus:border-emerald-500 outline-none transition-all">
                 <input type="password" id="pw-input" autocomplete="current-password" placeholder="비밀번호"
                     class="w-full h-11 bg-slate-100 rounded-xl text-center text-base font-bold border-2 border-transparent focus:border-emerald-500 outline-none transition-all">
@@ -139,7 +139,7 @@
                     📊 출석·포인트 현황
                 </button>
                 
-                <p id="error-msg" class="text-red-500 text-[10px] font-bold opacity-0 transition-opacity">이메일 또는 비밀번호가 맞지 않습니다.</p>
+                <p id="error-msg" class="text-red-500 text-[10px] font-bold opacity-0 transition-opacity">아이디 또는 비밀번호가 맞지 않습니다.</p>
             </div>
         </div>
     </section>
@@ -187,6 +187,9 @@
         const db = firebase.database();
         const auth = firebase.auth();
 
+        // Firebase 로그인은 메일 형식만 받아서, 관리자 아이디 뒤에 붙여 보냄 (실제로 있는 메일 주소가 아님)
+        const ADMIN_ID_SUFFIX = '@suji.local';
+
         // 저장 공통 함수: 관리자 로그인이 안 돼 있으면 보안 규칙이 막으므로 안내를 띄움
         function save(path, value) {
             return db.ref(path).set(value).catch(() => {
@@ -201,8 +204,8 @@
             if (user && returnDay) enterApp();
         });
 
-        const savedEmail = localStorage.getItem('fc_admin_email');
-        if (savedEmail) document.getElementById('email-input').value = savedEmail;
+        const savedId = localStorage.getItem('fc_admin_id');
+        if (savedId) document.getElementById('id-input').value = savedId;
         let members = []; let pData = {}; let sched = {}; let selY = CURRENT_YEAR, selQ = 1, selM = 1, selW = 1;
         let tab = 'attend'; // 'attend' 출석 체크 | 'point' 포인트 관리
 
@@ -238,19 +241,19 @@
         }
 
         async function checkPassword() {
-            const email = document.getElementById('email-input').value.trim();
+            const id = document.getElementById('id-input').value.trim();
             const pw = document.getElementById('pw-input').value;
             try {
                 // 이미 로그인돼 있으면 바로 들어가고, 아니면 Firebase 로그인
-                if (!auth.currentUser) await auth.signInWithEmailAndPassword(email, pw);
-                localStorage.setItem('fc_admin_email', email);
+                if (!auth.currentUser) await auth.signInWithEmailAndPassword(id + ADMIN_ID_SUFFIX, pw);
+                localStorage.setItem('fc_admin_id', id);
                 document.getElementById('pw-input').value = '';
                 enterApp();
             } catch (e) {
                 // 입력이 틀린 경우와, 주소 미허용·네트워크 같은 다른 문제를 구분해서 안내
                 const wrongInput = ['auth/invalid-email', 'auth/missing-password', 'auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e.code);
                 const msg = document.getElementById('error-msg');
-                msg.innerText = wrongInput ? '이메일 또는 비밀번호가 맞지 않습니다.' : `로그인 서버에 연결하지 못했습니다. (${e.code || e.message})`;
+                msg.innerText = wrongInput ? '아이디 또는 비밀번호가 맞지 않습니다.' : `로그인 서버에 연결하지 못했습니다. (${e.code || e.message})`;
                 msg.style.opacity = '1';
                 setTimeout(() => { msg.style.opacity = '0'; }, wrongInput ? 2000 : 6000);
             }

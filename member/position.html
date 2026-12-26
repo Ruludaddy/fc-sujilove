@@ -15,6 +15,7 @@
             font-family: 'Pretendard', sans-serif; 
             background-color: #0f172a; margin: 0; padding: 0;
             overflow-x: hidden; touch-action: pan-y;
+            user-select: none; -webkit-user-select: none; /* 글자가 선택된 채로 끌면 선수 이동이 끊김 */
         }
 
         /* [축구장 디자인] */
@@ -38,24 +39,33 @@
         .penalty-box-bottom { bottom: 0; left: 50%; width: 160px; height: 60px; transform: translateX(-50%); border-bottom: 0; }
         .goal-post { position: absolute; left: 50%; transform: translateX(-50%); width: 50px; height: 4px; background: white; z-index: 5; }
 
-        /* [선수 이름 박스 - 크기 절대 고정] */
+        /* [선수 이름 박스 - 크기는 여기서만 정하고, 스크립트는 위치만 바꿈] */
         .player-chip {
-            width: 54px !important; /* 어떤 상황에서도 54px 고정 */
-            height: 32px;
+            width: 54px; height: 32px; flex: none;
             background: #ffffff; color: #1e293b;
             border: 1.5px solid #334155; border-radius: 4px;
             display: flex; align-items: center; justify-content: center;
             font-size: 11px; font-weight: 800;
-            cursor: pointer; z-index: 10;
+            cursor: grab; z-index: 10;
             box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-            touch-action: none; user-select: none; -webkit-user-select: none;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            touch-action: none; -webkit-touch-callout: none;
+            overflow: hidden; white-space: nowrap;
+        }
+        .pitch .player-chip { position: absolute; }
+
+        .player-chip.is-dragging {
+            position: fixed; cursor: grabbing; opacity: 0.9;
+            z-index: 9999; box-shadow: 0 10px 20px rgba(0,0,0,0.5);
         }
 
-        .is-dragging {
-            opacity: 0.9; transform: scale(1.1);
-            z-index: 9999 !important; box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        /* 11명이 다 찼을 때 잠깐 뜨는 안내 */
+        .notice {
+            position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+            background: #dc2626; color: #ffffff; border-radius: 10px; padding: 10px 16px;
+            font-size: 13px; font-weight: 800; white-space: nowrap; z-index: 10000;
+            pointer-events: none; opacity: 0; transition: opacity 0.2s ease;
         }
+        .notice.show { opacity: 1; }
 
         /* [벤치 영역 - 폴드 등 넓은 화면 대응] */
         .bench {
@@ -86,6 +96,7 @@
     <header class="text-center py-5">
         <h1 class="text-white text-lg font-black italic tracking-tight mb-1">FC SUJI TACTICS</h1>
         <p id="day-info" class="hidden text-emerald-300 text-sm font-black mb-1"></p>
+        <p id="field-count" class="text-white text-sm font-black mb-1"></p>
         <button onclick="location.reload()" class="btn-reset">
             초기화
         </button>
@@ -109,12 +120,16 @@
     <div class="bench">
         <p class="text-slate-500 text-[10px] font-black mb-4 uppercase text-center tracking-widest">Bench Players</p>
         <div id="player-bench" class="bench-grid">
-            </div>
+            <p class="text-slate-400 text-sm font-bold">선수 명단을 불러오는 중...</p>
+        </div>
     </div>
+    <p id="notice" class="notice"></p>
 
     <script>
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
+
+        const MAX_ON_FIELD = 11; // 경기장에 올릴 수 있는 인원
 
         // 관리자 화면에서 날짜를 골라 들어온 경우 '연도-월-주차' (예: 2026-12-3), 바로가기로 들어오면 없음
         const day = new URLSearchParams(location.search).get('day');
@@ -124,7 +139,6 @@
                 const data = snapshot.val() || {};
                 const points = data.points || {};
                 let players = data.members || [];
-                const bench = document.getElementById('player-bench');
 
                 if (day) {
                     // 그날 출석 체크된 선수만 엔트리에 넣음
@@ -136,80 +150,102 @@
                     document.getElementById('back-btn').classList.remove('hidden');
                 }
 
-                bench.innerHTML = players.length ? players.map(m => `
-                    <div class="player-chip" onpointerdown="startDragging(event)">
+                bench.innerHTML = players.length ? players.map((m, i) => `
+                    <div class="player-chip" style="order: ${i}" onpointerdown="startDragging(event)">
                         ${m.name}
                     </div>
                 `).join('') : '<p class="text-slate-400 text-sm font-bold">출석 체크된 선수가 없습니다.</p>';
             });
         }
 
-        let currentItem = null;
-        let offset = { x: 0, y: 0 };
+        const field = document.getElementById('field');
+        const bench = document.getElementById('player-bench');
+
+        function showFieldCount() {
+            document.getElementById('field-count').innerText = `출전 ${field.querySelectorAll('.player-chip').length} / ${MAX_ON_FIELD}명`;
+        }
+
+        let noticeTimer;
+        function showNotice(text) {
+            const notice = document.getElementById('notice');
+            notice.innerText = text;
+            notice.classList.add('show');
+            clearTimeout(noticeTimer);
+            noticeTimer = setTimeout(() => notice.classList.remove('show'), 2500);
+        }
+
+        // 경기장 안의 위치. 선수 칸을 뺀 나머지 공간에 대한 비율로 저장해서 화면 크기가 바뀌어도 밖으로 나가지 않음
+        function placeOnField(chip, left, top) {
+            const rect = field.getBoundingClientRect();
+            const ratio = (pos, space) => Math.min(Math.max(pos / space, 0), 1);
+            const x = ratio(left - rect.left - field.clientLeft, field.clientWidth - chip.offsetWidth);
+            const y = ratio(top - rect.top - field.clientTop, field.clientHeight - chip.offsetHeight);
+            field.appendChild(chip);
+            chip.style.left = `calc((100% - ${chip.offsetWidth}px) * ${x})`;
+            chip.style.top = `calc((100% - ${chip.offsetHeight}px) * ${y})`;
+        }
+
+        let dragging = false; // 한 번에 한 명만 옮김
 
         function startDragging(e) {
-            currentItem = e.currentTarget;
-            const rect = currentItem.getBoundingClientRect();
-            
-            // 드래그 시점에 현재 너비를 픽셀로 고정하여 늘어남 방지
-            const fixedWidth = rect.width;
-            const fixedHeight = rect.height;
+            if (dragging || !e.isPrimary || e.button !== 0) return;
+            const chip = e.currentTarget;
+            const rect = chip.getBoundingClientRect();
+            const grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            const before = { left: chip.style.left, top: chip.style.top };
+            let last = e, moved = false;
+            dragging = true;
 
-            offset.x = e.clientX - rect.left;
-            offset.y = e.clientY - rect.top;
+            const follow = () => {
+                chip.style.left = (last.clientX - grab.x) + 'px';
+                chip.style.top = (last.clientY - grab.y) + 'px';
+            };
+            follow();
+            chip.classList.add('is-dragging');
+            chip.setPointerCapture(e.pointerId);
 
-            currentItem.classList.add('is-dragging');
-            currentItem.style.position = 'fixed';
-            currentItem.style.width = fixedWidth + 'px';
-            currentItem.style.height = fixedHeight + 'px';
-            currentItem.style.left = rect.left + 'px';
-            currentItem.style.top = rect.top + 'px';
+            // 벤치 아래쪽 선수도 경기장까지 끌 수 있도록, 화면 위쪽 끝에 가져가면 화면을 올림
+            let prevTime = performance.now();
+            const scrollUp = (time) => {
+                if (!dragging) return;
+                if (moved && last.clientY < 70) window.scrollBy(0, (prevTime - time) * 0.6); // 1초에 600px
+                prevTime = time;
+                requestAnimationFrame(scrollUp);
+            };
+            requestAnimationFrame(scrollUp);
 
-            currentItem.setPointerCapture(e.pointerId);
-
-            currentItem.onpointermove = (ev) => {
-                if (!currentItem) return;
-                currentItem.style.left = (ev.clientX - offset.x) + 'px';
-                currentItem.style.top = (ev.clientY - offset.y) + 'px';
+            chip.onpointermove = (ev) => {
+                last = ev;
+                if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) moved = true;
+                follow();
             };
 
-            currentItem.onpointerup = (ev) => {
-                const field = document.getElementById('field');
-                const bench = document.getElementById('player-bench');
-                const fieldRect = field.getBoundingClientRect();
-                
-                const dropX = ev.clientX;
-                const dropY = ev.clientY;
+            chip.onpointerup = chip.onpointercancel = (ev) => {
+                dragging = false;
+                chip.onpointermove = chip.onpointerup = chip.onpointercancel = null;
+                chip.classList.remove('is-dragging');
+                chip.style.left = before.left;
+                chip.style.top = before.top;
+                // 누르기만 했거나 도중에 끊기면 원래 자리 그대로 둠
+                if (!moved || ev.type === 'pointercancel') return;
 
-                currentItem.classList.remove('is-dragging');
-                currentItem.releasePointerCapture(ev.pointerId);
-
-                if (dropX > fieldRect.left && dropX < fieldRect.right &&
-                    dropY > fieldRect.top && dropY < fieldRect.bottom) {
-                    
-                    const xInside = dropX - fieldRect.left - offset.x;
-                    const yInside = dropY - fieldRect.top - offset.y;
-
-                    currentItem.style.position = 'absolute';
-                    currentItem.style.left = xInside + 'px';
-                    currentItem.style.top = yInside + 'px';
-                    // 경기장에 들어올 때도 너비 고정 유지
-                    currentItem.style.width = '54px';
-                    field.appendChild(currentItem);
+                const area = field.getBoundingClientRect();
+                const onField = ev.clientX > area.left && ev.clientX < area.right && ev.clientY > area.top && ev.clientY < area.bottom;
+                if (!onField) {
+                    chip.style.left = chip.style.top = '';
+                    bench.appendChild(chip);
+                } else if (chip.parentElement !== field && field.querySelectorAll('.player-chip').length >= MAX_ON_FIELD) {
+                    showNotice(`${MAX_ON_FIELD}명이 다 찼어요. 한 명을 빼고 넣어 주세요.`);
                 } else {
-                    currentItem.style.position = 'static';
-                    // 벤치로 돌아갈 때도 너비 고정 유지
-                    currentItem.style.width = '54px';
-                    bench.appendChild(currentItem);
+                    placeOnField(chip, ev.clientX - grab.x, ev.clientY - grab.y);
                 }
-
-                currentItem.onpointermove = null;
-                currentItem.onpointerup = null;
-                currentItem = null;
+                showFieldCount();
             };
         }
 
-        window.onload = loadPlayers;
+        document.addEventListener('dragstart', (e) => e.preventDefault());
+        showFieldCount();
+        loadPlayers();
     </script>
 </body>
 </html>
