@@ -2,7 +2,7 @@
   "rules": {
     "fc_suji_v9": {
       ".read": true,
-      ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password'"
+      ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('admins').child(auth.token.email.replace('@suji.local', '')).val() === true"
     }
   }
 }
