@@ -1,12 +1,12 @@
 // 모든 화면(관리자/회원/전술판/현황)이 함께 쓰는 Firebase 설정과 집계 계산
 const firebaseConfig = {
-    apiKey: "AIzaSyD73VjNwB6xLjUqN2KCpBwn9ai0EMQtciE",
-    authDomain: "fc-suji-love.firebaseapp.com",
-    databaseURL: "https://fc-suji-love-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "fc-suji-love",
-    storageBucket: "fc-suji-love.firebasestorage.app",
-    messagingSenderId: "797571264583",
-    appId: "1:797571264583:web:837046ffb0b55760594162"
+    apiKey: "AIzaSyCEvFFzBOqz_2aoSdYeA_cr4MxXpGgjU9E",
+    authDomain: "fc-sujilove-app.firebaseapp.com",
+    databaseURL: "https://fc-sujilove-app-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "fc-sujilove-app",
+    storageBucket: "fc-sujilove-app.firebasestorage.app",
+    messagingSenderId: "838384544546",
+    appId: "1:838384544546:web:027f2f96ecc7a5ce4b537b"
 };
 
 // 기록 값은 { a: 참석이면 3 아니면 0, t: 포인트 }
