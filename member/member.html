@@ -29,6 +29,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="../common.js"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -137,7 +138,10 @@
             <h2 id="my-name-display" class="text-3xl font-black text-slate-900 mb-2"></h2>
             <div id="my-score-badge" class="inline-block px-8 py-2.5 rounded-full bg-slate-900 text-emerald-400 text-2xl font-black shadow-lg">0 P</div>
             <p id="season-label" class="text-emerald-500/80 text-[11px] font-black mt-4 uppercase tracking-[0.2em]">Current Quarter Score</p>
+            <p id="my-breakdown" class="text-slate-500 text-sm font-bold mt-2"></p>
         </header>
+
+        <button onclick="location.href='standings.html'" class="btn-premium w-full h-14 mb-10 text-white rounded-2xl font-black text-base">📊 출석·포인트 현황</button>
         
         <div class="flex items-center justify-between mb-4 px-2">
             <h3 class="text-lg font-black text-slate-800 italic uppercase">Ranking List</h3>
@@ -174,15 +178,6 @@
             }
         });
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyAVvQNQaLlxu9Bp_vVGKNzkdN5QRN8n8-Y",
-            authDomain: "fc-sujilove.firebaseapp.com",
-            databaseURL: "https://fc-sujilove-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "fc-sujilove",
-            storageBucket: "fc-sujilove.firebasestorage.app",
-            messagingSenderId: "157843616872",
-            appId: "1:157843616872:web:d9703b157d93166cb177dd"
-        };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
@@ -207,18 +202,6 @@
             if (score >= 21) return { file: "gold_medal.png", filter: "medal-filter-gold" };
             if (score >= 11) return { file: "silver_medal.png", filter: "medal-filter-silver" };
             return { file: "bronze_medal.png", filter: "medal-filter-bronze" };
-        }
-
-        function calculateScoreByQuarter(memberId, points, targetQ) {
-            let qTotal = 0;
-            const months = targetQ === 1 ? [1,2,3] : targetQ === 2 ? [4,5,6] : targetQ === 3 ? [7,8,9] : [10,11,12];
-            for (let m of months) {
-                for (let w = 1; w <= 5; w++) {
-                    const key = `${targetQ}-${m}-${w}-${memberId}`;
-                    if (points[key]) qTotal += (Number(points[key].a) || 0) + (Number(points[key].t) || 0);
-                }
-            }
-            return qTotal;
         }
 
         function checkUser() {
@@ -255,7 +238,9 @@
             document.getElementById('login-overlay').style.display = 'none';
             document.getElementById('member-app').style.display = 'block';
             
-            const myScore = calculateScoreByQuarter(currentUser.id, points, currentQ);
+            const totals = tallyRecords(points, (month) => Math.ceil(month / 3) === currentQ);
+            const myTotal = getTotal(totals, currentUser.id);
+            const myScore = getMedalScore(myTotal);
             document.getElementById('my-name-display').innerText = currentUser.name;
             document.getElementById('my-score-badge').innerText = `${myScore} P`;
             
@@ -264,8 +249,9 @@
                 `<img src="../${myMedal.file}" class="w-20 mx-auto ${myMedal.filter}" style="animation: float 3s infinite" onerror="this.style.display='none'">`;
             
             document.getElementById('season-label').innerText = `${currentQ}분기 POINT SCORE`;
+            document.getElementById('my-breakdown').innerText = `출석 ${myTotal.attend}회 · 포인트 ${myTotal.point}P`;
             
-            const sorted = members.map(m => ({ ...m, qScore: calculateScoreByQuarter(m.id, points, currentQ) }))
+            const sorted = members.map(m => ({ ...m, total: getTotal(totals, m.id), qScore: getMedalScore(getTotal(totals, m.id)) }))
                                   .sort((a, b) => b.qScore - a.qScore);
 
             document.getElementById('ranking-list').innerHTML = sorted.map((m, idx) => {
@@ -277,7 +263,10 @@
                     <div class="flex items-center gap-3">
                         <span class="text-xs font-black ${isMe ? 'text-emerald-600' : 'text-slate-400'} w-4">${idx + 1}</span>
                         <img src="../${medal.file}" class="w-6 h-6 object-contain ${medal.filter}" onerror="this.style.opacity='0'">
-                        <div class="font-black text-[15px] ${isMe ? 'text-emerald-700' : 'text-slate-800'}">${m.name}</div>
+                        <div>
+                            <div class="font-black text-[15px] ${isMe ? 'text-emerald-700' : 'text-slate-800'}">${m.name}</div>
+                            <div class="text-[11px] font-bold text-slate-400">출석 ${m.total.attend}회 · 포인트 ${m.total.point}P</div>
+                        </div>
                     </div>
                     <div class="text-xl font-black ${isMe ? 'text-emerald-600' : 'text-slate-700'}">${m.qScore} P</div>
                 </div>`;

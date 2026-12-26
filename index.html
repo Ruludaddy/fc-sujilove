@@ -12,6 +12,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="common.js"></script>
 
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
@@ -80,6 +81,10 @@
         .q-btn.active { background: #2563eb; color: white; border-color: #2563eb; }
         .m-btn.active { background: #4f46e5; color: white; border-color: #4f46e5; }
         .w-btn.active { background: #0d9488; color: white; border-color: #0d9488; }
+        .tab-btn { border-radius: 10px; font-size: 13px; font-weight: 900; color: #64748b; }
+        .tab-btn.active { background: white; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+        #tab-attend.active { color: #2563eb; }
+        #tab-point.active { color: #059669; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
     </style>
 </head>
@@ -128,6 +133,10 @@
                 <button onclick="location.href='member/position.html'" class="w-full h-11 bg-white text-emerald-700 border-2 border-emerald-600 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all">
                     🏟️ 전술판 바로가기
                 </button>
+
+                <button onclick="location.href='member/standings.html'" class="w-full h-11 bg-white text-emerald-700 border-2 border-emerald-600 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all">
+                    📊 출석·포인트 현황
+                </button>
                 
                 <p id="error-msg" class="text-red-500 text-[10px] font-bold opacity-0 transition-opacity">이메일 또는 비밀번호가 맞지 않습니다.</p>
             </div>
@@ -139,9 +148,14 @@
             <div class="flex justify-between items-center">
                 <h2 class="app-title-main text-sm text-emerald-600 italic uppercase">Manager Mode</h2>
                 <div class="flex gap-1">
+                    <button onclick="leaveTo('member/standings.html')" class="text-[10px] bg-indigo-600 text-white px-3 py-1.5 rounded-full font-black">📊 현황</button>
                     <button onclick="addMember()" class="text-[10px] bg-emerald-600 text-white px-3 py-1.5 rounded-full font-black">추가</button>
                     <button onclick="logout()" class="text-[10px] bg-slate-200 text-slate-600 px-3 py-1.5 rounded-full font-black">로그아웃</button>
                 </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1 bg-slate-200 p-1 rounded-xl" id="tab-wrap">
+                <button onclick="selectTab('attend')" id="tab-attend" class="tab-btn h-9">출석 체크</button>
+                <button onclick="selectTab('point')" id="tab-point" class="tab-btn h-9">포인트 관리</button>
             </div>
             <div class="space-y-2">
                 <div class="grid grid-cols-4 gap-1.5" id="q-wrap">
@@ -154,19 +168,19 @@
                 <div id="w-wrap" class="flex gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
             </div>
         </header>
-        <main class="p-4"><div id="list-container" class="space-y-3"></div></main>
+        <main class="p-4 space-y-3">
+            <div class="bg-slate-800 text-white p-4 rounded-2xl flex items-center justify-between">
+                <div>
+                    <div id="day-label" class="text-base font-black"></div>
+                    <div id="day-count" class="text-[12px] font-bold text-slate-300"></div>
+                </div>
+                <button onclick="openTactics()" class="bg-emerald-600 text-white px-4 h-11 rounded-xl font-black text-sm active:scale-95 transition-all">🏟️ 전술판</button>
+            </div>
+            <div id="list-container" class="space-y-3"></div>
+        </main>
     </div>
 
     <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyAVvQNQaLlxu9Bp_vVGKNzkdN5QRN8n8-Y",
-            authDomain: "fc-sujilove.firebaseapp.com",
-            databaseURL: "https://fc-sujilove-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "fc-sujilove",
-            storageBucket: "fc-sujilove.firebasestorage.app",
-            messagingSenderId: "157843616872",
-            appId: "1:157843616872:web:d9703b157d93166cb177dd"
-        };
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
         const auth = firebase.auth();
@@ -182,22 +196,16 @@
         auth.onAuthStateChanged((user) => {
             document.getElementById('edit-sched-btn').classList.toggle('hidden', !user);
             if (!user) document.getElementById('edit-form').classList.add('hidden');
+            if (user && returnDay) enterApp();
         });
 
         const savedEmail = localStorage.getItem('fc_admin_email');
         if (savedEmail) document.getElementById('email-input').value = savedEmail;
         let members = []; let pData = {}; let sched = {}; let selQ = 1, selM = 1, selW = 1;
-        const SEASON_YEAR = new Date().getFullYear();
+        let tab = 'attend'; // 'attend' 출석 체크 | 'point' 포인트 관리
 
-        // 해당 연/월의 일요일 날짜 목록 반환 (예: 2026년 7월 -> [5, 12, 19, 26])
-        function getSundays(year, month) {
-            const dates = [];
-            const daysInMonth = new Date(year, month, 0).getDate();
-            for (let d = 1; d <= daysInMonth; d++) {
-                if (new Date(year, month - 1, d).getDay() === 0) dates.push(d);
-            }
-            return dates;
-        }
+        // 전술판·현황에서 돌아왔을 때 다시 열 날짜 (leaveTo가 주소에 남긴 '분기-월-주차')
+        const returnDay = new URLSearchParams(location.search).get('day');
 
         db.ref('fc_suji_v9').on('value', (snap) => {
             const data = snap.val() || {};
@@ -235,13 +243,39 @@
                 if (!auth.currentUser) await auth.signInWithEmailAndPassword(email, pw);
                 localStorage.setItem('fc_admin_email', email);
                 document.getElementById('pw-input').value = '';
-                document.getElementById('login-screen').style.display = 'none';
-                document.getElementById('main-app').classList.remove('hidden');
-                goToCurrentWeek();
+                enterApp();
             } catch (e) {
-                document.getElementById('error-msg').style.opacity = '1';
-                setTimeout(() => { document.getElementById('error-msg').style.opacity = '0'; }, 2000);
+                // 입력이 틀린 경우와, 주소 미허용·네트워크 같은 다른 문제를 구분해서 안내
+                const wrongInput = ['auth/invalid-email', 'auth/missing-password', 'auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e.code);
+                const msg = document.getElementById('error-msg');
+                msg.innerText = wrongInput ? '이메일 또는 비밀번호가 맞지 않습니다.' : `로그인 서버에 연결하지 못했습니다. (${e.code || e.message})`;
+                msg.style.opacity = '1';
+                setTimeout(() => { msg.style.opacity = '0'; }, wrongInput ? 2000 : 6000);
             }
+        }
+
+        function enterApp() {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('main-app').classList.remove('hidden');
+            selectTab('attend');
+            const [q, m, w] = (returnDay || '').split('-').map(Number);
+            if (q && m && w) {
+                history.replaceState(null, '', location.pathname);
+                selectQ(q); selectM(m); selectW(w);
+            } else {
+                goToCurrentWeek();
+            }
+        }
+
+        // 다른 화면으로 이동. 뒤로 돌아오면 보던 날짜가 그대로 열리도록 주소에 날짜를 남김
+        function leaveTo(url) {
+            history.replaceState(null, '', `?day=${selQ}-${selM}-${selW}`);
+            location.href = url;
+        }
+
+        // 선택한 날짜에 출석한 선수만 들어 있는 전술판 열기
+        function openTactics() {
+            leaveTo(`member/position.html?day=${selQ}-${selM}-${selW}`);
         }
 
         function logout() {
@@ -283,23 +317,30 @@
             selectW(1);
         }
         function selectW(w) { selW = w; updateBtnUI('w-wrap', `w${w}`); render(); }
+        function selectTab(t) { tab = t; updateBtnUI('tab-wrap', `tab-${t}`); render(); }
         function updateBtnUI(pid, aid) { document.querySelectorAll(`#${pid} button`).forEach(b => b.classList.toggle('active', b.id === aid)); }
 
-        function getCumScore(mid) {
-            let total = 0;
-            const ms = selQ === 1 ? [1,2,3] : selQ === 2 ? [4,5,6] : selQ === 3 ? [7,8,9] : [10,11,12];
-            for (let m of ms) { if (m > selM) break; for (let w = 1; w <= 5; w++) { if (m === selM && w > selW) break; const k = `${selQ}-${m}-${w}-${mid}`; if (pData[k]) total += (Number(pData[k].a) || 0) + (Number(pData[k].t) || 0); } }
-            return total;
-        }
+        function recordKey(mid) { return `${selQ}-${selM}-${selW}-${mid}`; }
 
         function render() {
             const container = document.getElementById('list-container');
             if (!container) return;
-            const sorted = [...members].sort((a,b) => getCumScore(b.id) - getCumScore(a.id));
+
+            const day = getSundays(SEASON_YEAR, selM)[selW - 1];
+            const attendCount = members.filter(m => isAttended(pData[recordKey(m.id)])).length;
+            document.getElementById('day-label').innerText = `${selM}월 ${day}일`;
+            document.getElementById('day-count').innerText = `출석 ${attendCount}명`;
+
+            // 선택한 분기의 처음부터 선택한 날짜까지 누적
+            const totals = tallyRecords(pData, (month, week) =>
+                Math.ceil(month / 3) === selQ && (month < selM || (month === selM && week <= selW)));
+            const sorted = [...members].sort((a, b) => getTotal(totals, b.id)[tab] - getTotal(totals, a.id)[tab]);
+
             container.innerHTML = sorted.map(m => {
-                const cum = getCumScore(m.id);
-                const cur = pData[`${selQ}-${selM}-${selW}-${m.id}`] || {a:0, t:0};
-                const medal = cum >= 21 ? '🥇' : cum >= 11 ? '🥈' : '🥉';
+                const total = getTotal(totals, m.id);
+                const score = getMedalScore(total);
+                const medal = score >= 21 ? '🥇' : score >= 11 ? '🥈' : '🥉';
+                const record = pData[recordKey(m.id)];
                 return `
                 <div class="bg-white p-4 rounded-2xl flex items-center justify-between shadow-sm border border-slate-100">
                     <div class="flex items-center gap-3">
@@ -310,33 +351,42 @@
                                 <button onclick="editMemberById(${m.id})" class="text-[9px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-black active:bg-indigo-600 active:text-white">수정</button>
                                 <button onclick="deleteMemberById(${m.id})" class="text-[9px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-black active:bg-red-600 active:text-white">삭제</button>
                             </div>
-                            <div class="text-[12px] font-bold text-indigo-600">${cum}P 누적</div>
+                            ${tab === 'attend'
+                                ? `<div class="text-[12px] font-bold text-blue-600">${selQ}분기 출석 ${total.attend}회</div>`
+                                : `<div class="text-[12px] font-bold text-emerald-600">${selQ}분기 포인트 ${total.point}P</div>`}
                         </div>
                     </div>
-                    <div class="flex gap-2">
-                        <button onclick="toggleAttend(${m.id})" class="w-14 h-12 rounded-xl font-black text-[11px] ${cur.a===3 ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}">참석</button>
-                        <div class="flex flex-col items-center bg-emerald-50 px-2 py-1 rounded-xl">
-                            <div class="flex items-center gap-2">
-                                <button onclick="changeTrain(${m.id},-1)" class="w-7 h-7 flex items-center justify-center bg-white rounded-lg shadow-sm text-slate-400">-</button>
-                                <span class="text-xs font-black w-4 text-center">${cur.t || 0}</span>
-                                <button onclick="changeTrain(${m.id},1)" class="w-7 h-7 flex items-center justify-center bg-white rounded-lg shadow-sm text-emerald-600">+</button>
-                            </div>
-                        </div>
-                    </div>
+                    ${tab === 'attend' ? attendControl(m.id, record) : pointControl(m.id, record)}
                 </div>`;
             }).join('');
         }
 
-        function toggleAttend(mid) {
-            const k = `${selQ}-${selM}-${selW}-${mid}`;
-            if(!pData[k]) pData[k] = {a:0, t:0};
-            pData[k].a = (pData[k].a === 3) ? 0 : 3;
-            save('fc_suji_v9/points', pData);
+        function attendControl(mid, record) {
+            const attended = isAttended(record);
+            return `<button onclick="toggleAttend(${mid})" class="w-20 h-12 rounded-xl font-black text-xs ${attended ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}">참석</button>`;
         }
-        function changeTrain(mid, v) {
-            const k = `${selQ}-${selM}-${selW}-${mid}`;
-            if(!pData[k]) pData[k] = {a:0, t:0};
-            if((pData[k].t || 0) + v >= 0) { pData[k].t = (pData[k].t || 0) + v; save('fc_suji_v9/points', pData); }
+
+        function pointControl(mid, record) {
+            return `
+                <div class="flex items-center gap-2 bg-emerald-50 px-2 py-2 rounded-xl">
+                    <button onclick="changePoint(${mid},-1)" class="w-9 h-9 flex items-center justify-center bg-white rounded-lg shadow-sm text-slate-400">-</button>
+                    <span class="text-sm font-black w-5 text-center">${(record && record.t) || 0}</span>
+                    <button onclick="changePoint(${mid},1)" class="w-9 h-9 flex items-center justify-center bg-white rounded-lg shadow-sm text-emerald-600">+</button>
+                </div>`;
+        }
+
+        // 선수 한 명의 그날 기록만 저장 (다른 사람이 동시에 입력한 기록을 덮어쓰지 않도록)
+        function saveRecord(mid, change) {
+            const k = recordKey(mid);
+            save(`fc_suji_v9/points/${k}`, { a: 0, t: 0, ...pData[k], ...change });
+        }
+        function toggleAttend(mid) {
+            saveRecord(mid, { a: isAttended(pData[recordKey(mid)]) ? 0 : ATTEND_SCORE });
+        }
+        function changePoint(mid, v) {
+            const record = pData[recordKey(mid)];
+            const next = ((record && record.t) || 0) + v;
+            if (next >= 0) saveRecord(mid, { t: next });
         }
         function addMember() { const n = prompt('이름:'); if(n) { members.push({id: Date.now(), name: n}); save('fc_suji_v9/members', members); } }
         function editMemberById(id) {

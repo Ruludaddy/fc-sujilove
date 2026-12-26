@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="../common.js"></script>
     <style>
         @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
         
@@ -84,8 +85,12 @@
 
     <header class="text-center py-5">
         <h1 class="text-white text-lg font-black italic tracking-tight mb-1">FC SUJI TACTICS</h1>
+        <p id="day-info" class="hidden text-emerald-300 text-sm font-black mb-1"></p>
         <button onclick="location.reload()" class="btn-reset">
             초기화
+        </button>
+        <button id="back-btn" onclick="history.back()" class="btn-reset hidden" style="color: #94a3b8;">
+            돌아가기
         </button>
     </header>
 
@@ -108,28 +113,34 @@
     </div>
 
     <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyAVvQNQaLlxu9Bp_vVGKNzkdN5QRN8n8-Y",
-            authDomain: "fc-sujilove.firebaseapp.com",
-            databaseURL: "https://fc-sujilove-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "fc-sujilove",
-            storageBucket: "fc-sujilove.firebasestorage.app",
-            messagingSenderId: "157843616872",
-            appId: "1:157843616872:web:d9703b157d93166cb177dd"
-        };
-
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
+        // 관리자 화면에서 날짜를 골라 들어온 경우 '분기-월-주차' (예: 4-12-3), 바로가기로 들어오면 없음
+        const day = new URLSearchParams(location.search).get('day');
+
         function loadPlayers() {
-            db.ref('fc_suji_v9/members').once('value', (snapshot) => {
-                const members = snapshot.val() || [];
+            db.ref('fc_suji_v9').once('value', (snapshot) => {
+                const data = snapshot.val() || {};
+                const points = data.points || {};
+                let players = data.members || [];
                 const bench = document.getElementById('player-bench');
-                bench.innerHTML = members.map(m => `
+
+                if (day) {
+                    // 그날 출석 체크된 선수만 엔트리에 넣음
+                    players = players.filter(m => isAttended(points[`${day}-${m.id}`]));
+                    const [, month, week] = day.split('-').map(Number);
+                    const info = document.getElementById('day-info');
+                    info.innerText = `${month}월 ${getSundays(SEASON_YEAR, month)[week - 1]}일 출석 ${players.length}명`;
+                    info.classList.remove('hidden');
+                    document.getElementById('back-btn').classList.remove('hidden');
+                }
+
+                bench.innerHTML = players.length ? players.map(m => `
                     <div class="player-chip" onpointerdown="startDragging(event)">
                         ${m.name}
                     </div>
-                `).join('');
+                `).join('') : '<p class="text-slate-400 text-sm font-bold">출석 체크된 선수가 없습니다.</p>';
             });
         }
 
@@ -174,8 +185,7 @@
                 currentItem.releasePointerCapture(ev.pointerId);
 
                 if (dropX > fieldRect.left && dropX < fieldRect.right &&
-                    dropY > fieldRect.bottom < fieldRect.bottom || // 하단 판정 수정
-                    (dropX > fieldRect.left && dropX < fieldRect.right && dropY > fieldRect.top && dropY < fieldRect.bottom)) {
+                    dropY > fieldRect.top && dropY < fieldRect.bottom) {
                     
                     const xInside = dropX - fieldRect.left - offset.x;
                     const yInside = dropY - fieldRect.top - offset.y;
